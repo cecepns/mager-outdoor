@@ -531,8 +531,8 @@ export default function GearsPage() {
           </div>
 
           {/* Dynamic Pricing Tiers */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <h4 className="text-xs font-bold text-slate-900 uppercase">
                   Paket Harga Dinamis (2 Hari, 1 Minggu, dst)
@@ -544,9 +544,9 @@ export default function GearsPage() {
               <button
                 type="button"
                 onClick={addTierRow}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 Tambah Paket
               </button>
             </div>
@@ -556,10 +556,13 @@ export default function GearsPage() {
                 Belum ada paket tambahan (menggunakan tarif 1 hari × jumlah hari).
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5 sm:space-y-2">
                 {form.pricing_tiers.map((tier, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-3">
+                  <div
+                    key={idx}
+                    className="grid grid-cols-12 gap-2 items-center bg-white sm:bg-transparent p-2.5 sm:p-0 rounded-xl border border-slate-200 sm:border-0"
+                  >
+                    <div className="col-span-4 sm:col-span-2">
                       <input
                         type="number"
                         min={2}
@@ -569,7 +572,7 @@ export default function GearsPage() {
                         className="w-full h-9 px-2.5 text-xs bg-white border border-slate-200 rounded-lg"
                       />
                     </div>
-                    <div className="col-span-4">
+                    <div className="col-span-7 sm:col-span-5">
                       <input
                         type="text"
                         value={tier.label}
@@ -578,15 +581,7 @@ export default function GearsPage() {
                         className="w-full h-9 px-2.5 text-xs bg-white border border-slate-200 rounded-lg"
                       />
                     </div>
-                    <div className="col-span-4">
-                      <CurrencyInput
-                        size="sm"
-                        value={tier.price}
-                        onChange={(val) => updateTierRow(idx, "price", val)}
-                        placeholder="95.000"
-                      />
-                    </div>
-                    <div className="col-span-1 flex justify-end">
+                    <div className="col-span-1 sm:order-last flex justify-end">
                       <button
                         type="button"
                         onClick={() => removeTierRow(idx)}
@@ -594,6 +589,14 @@ export default function GearsPage() {
                       >
                         <X className="w-4 h-4" />
                       </button>
+                    </div>
+                    <div className="col-span-12 sm:col-span-4">
+                      <CurrencyInput
+                        size="sm"
+                        value={tier.price}
+                        onChange={(val) => updateTierRow(idx, "price", val)}
+                        placeholder="95.000"
+                      />
                     </div>
                   </div>
                 ))}
