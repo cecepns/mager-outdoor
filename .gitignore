@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Build outputs
+dist/
+build/
+*/dist/
+*/build/
+
+# Environment & secrets
+.env
+*.env.local
+backend/.env
+frontend/.env
+
+# Logs & caches
+logs/
+*.log
+npm-debug.log*
+.vite/
+.cache/
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Uploaded runtime files (keep folder via .gitkeep)
+backend/uploads-mager-outdoor/*
+!backend/uploads-mager-outdoor/.gitkeep

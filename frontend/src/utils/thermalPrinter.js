@@ -1,0 +1,145 @@
+import ReceiptPrinterEncoder from "@point-of-sale/receipt-printer-encoder";
+import { formatDateID, formatRupiah } from "@/utils/formatters";
+
+// Common Bluetooth Serial / ESC-POS Printer GATT Service & Characteristic UUIDs
+const PRINTER_SERVICES = [
+  "000018f0-0000-1000-8000-00805f9b34fb",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+];
+
+let cachedDevice = null;
+let cachedCharacteristic = null;
+
+export const isBluetoothSupported = () => {
+  return typeof navigator !== "undefined" && Boolean(navigator.bluetooth);
+};
+
+export const getConnectedPrinterName = () => {
+  return cachedDevice?.gatt?.connected ? cachedDevice.name || "Thermal Printer" : null;
+};
+
+export const connectBluetoothPrinter = async () => {
+  if (!isBluetoothSupported()) {
+    throw new Error(
+      "Browser ini tidak mendukung Web Bluetooth. Gunakan Google Chrome / Edge di Desktop atau Android."
+    );
+  }
+
+  if (cachedDevice?.gatt?.connected && cachedCharacteristic) {
+    return { device: cachedDevice, characteristic: cachedCharacteristic };
+  }
+
+  const device = await navigator.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: PRINTER_SERVICES,
+  });
+
+  const server = await device.gatt.connect();
+  const services = await server.getPrimaryServices();
+
+  let writableChar = null;
+  for (const service of services) {
+    const chars = await service.getCharacteristics();
+    for (const ch of chars) {
+      if (ch.properties.write || ch.properties.writeWithoutResponse) {
+        writableChar = ch;
+        break;
+      }
+    }
+    if (writableChar) break;
+  }
+
+  if (!writableChar) {
+    throw new Error("Characteristic printer yang dapat ditulis tidak ditemukan.");
+  }
+
+  cachedDevice = device;
+  cachedCharacteristic = writableChar;
+
+  device.addEventListener("gattserverdisconnected", () => {
+    cachedCharacteristic = null;
+  });
+
+  return { device, characteristic: writableChar };
+};
+
+export const encodeBookingReceipt = (booking) => {
+  const encoder = new ReceiptPrinterEncoder({
+    language: "esc-pos",
+    columns: 32,
+  });
+
+  encoder
+    .initialize()
+    .align("center")
+    .bold(true)
+    .size("double")
+    .line("MAGER OUTDOOR")
+    .size("normal")
+    .bold(false)
+    .line("Rental Alat Camping & Outdoor")
+    .line("--------------------------------")
+    .align("left")
+    .line(`Kode   : ${booking.booking_code}`)
+    .line(`Nama   : ${booking.customer_name}`)
+    .line(`HP/WA  : ${booking.customer_phone}`)
+    .line(`Ambil  : ${formatDateID(booking.start_date)}`)
+    .line(`Kembali: ${formatDateID(booking.end_date)}`)
+    .line(`Durasi : ${booking.duration_days} Hari`)
+    .line("--------------------------------");
+
+  for (const item of booking.items || []) {
+    encoder.bold(true).line(item.gear_name).bold(false);
+    encoder.line(`  ${item.quantity}x @ ${formatRupiah(item.unit_price)}`);
+    if (item.pricing_note) {
+      encoder.line(`  (${item.pricing_note})`);
+    }
+    encoder.align("right").line(formatRupiah(item.subtotal)).align("left");
+  }
+
+  encoder
+    .line("--------------------------------")
+    .bold(true)
+    .line(`TOTAL  : ${formatRupiah(booking.total_amount)}`)
+    .bold(false);
+
+  if (Number(booking.dp_amount) > 0) {
+    const sisa = Math.max(0, Number(booking.total_amount) - Number(booking.dp_amount));
+    encoder.line(`DP     : ${formatRupiah(booking.dp_amount)}`);
+    encoder.line(`SISA   : ${formatRupiah(sisa)}`);
+  }
+
+  encoder
+    .line(`Bayar  : ${String(booking.payment_status || "unpaid").toUpperCase()}`)
+    .line(`Status : ${String(booking.status || "pending").toUpperCase()}`)
+    .line("--------------------------------")
+    .align("center")
+    .line("Terima kasih telah menyewa!")
+    .line("Jaga alam, bawa pulang sampahmu.")
+    .newline()
+    .newline()
+    .newline()
+    .cut();
+
+  return encoder.encode();
+};
+
+export const printBookingThermalBluetooth = async (booking) => {
+  const { characteristic } = await connectBluetoothPrinter();
+  const data = encodeBookingReceipt(booking);
+
+  // Send in 100-byte chunks to avoid BLE MTU overflow
+  const chunkSize = 100;
+  for (let i = 0; i < data.length; i += chunkSize) {
+    const chunk = data.slice(i, i + chunkSize);
+    if (characteristic.properties.writeWithoutResponse) {
+      await characteristic.writeValueWithoutResponse(chunk);
+    } else {
+      await characteristic.writeValue(chunk);
+    }
+    await new Promise((r) => setTimeout(r, 30));
+  }
+
+  return true;
+};
