@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Lock, Mail, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import PwaInstallButton from "@/components/common/PwaInstallButton";
 
 export default function AdminLoginPage() {
   const { login, loading } = useAuth();
@@ -93,6 +94,7 @@ export default function AdminLoginPage() {
           </Link>
         </div>
       </div>
+      <PwaInstallButton />
     </div>
   );
 }
