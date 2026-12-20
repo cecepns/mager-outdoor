@@ -25,12 +25,14 @@ const FORM_STATUS_OPTIONS = STATUS_OPTIONS.filter((s) => s.value !== "");
 export default function GearsPage() {
   const [gears, setGears] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 350);
   const [categoryId, setCategoryId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -44,6 +46,7 @@ export default function GearsPage() {
 
   const [form, setForm] = useState({
     category_id: "",
+    group_id: "",
     name: "",
     description: "",
     stock: 1,
@@ -59,6 +62,9 @@ export default function GearsPage() {
     request({ url: API_ENDPOINTS.CATEGORIES.LIST, params: { limit: 100 } })
       .then((res) => setCategories(res.data || []))
       .catch(() => {});
+    request({ url: API_ENDPOINTS.GEAR_GROUPS.LIST, params: { limit: 100 } })
+      .then((res) => setGroups(res.data || []))
+      .catch(() => {});
   }, []);
 
   const fetchGears = async () => {
@@ -72,6 +78,7 @@ export default function GearsPage() {
           limit,
           search: debouncedSearch,
           category_id: categoryId || undefined,
+          group_id: groupId || undefined,
           status: statusFilter || undefined,
         },
       });
@@ -86,7 +93,7 @@ export default function GearsPage() {
 
   useEffect(() => {
     fetchGears();
-  }, [page, limit, debouncedSearch, categoryId, statusFilter]);
+  }, [page, limit, debouncedSearch, categoryId, groupId, statusFilter]);
 
   const categoryOptions = useMemo(
     () => [
@@ -101,12 +108,26 @@ export default function GearsPage() {
     [categories]
   );
 
+  const groupOptions = useMemo(
+    () => [
+      { value: "", label: "Semua Group" },
+      ...groups.map((g) => ({ value: g.id, label: g.name })),
+    ],
+    [groups]
+  );
+
+  const formGroupOptions = useMemo(
+    () => groups.map((g) => ({ value: g.id, label: g.name })),
+    [groups]
+  );
+
   const openCreateModal = () => {
     setEditing(null);
     setImageFile(null);
     setImagePreview("");
     setForm({
       category_id: categories[0]?.id || "",
+      group_id: "",
       name: "",
       description: "",
       stock: 5,
@@ -130,6 +151,7 @@ export default function GearsPage() {
 
     setForm({
       category_id: gear.category_id,
+      group_id: gear.group_id || "",
       name: gear.name,
       description: gear.description || "",
       stock: gear.stock,
@@ -172,6 +194,7 @@ export default function GearsPage() {
     try {
       const fd = new FormData();
       fd.append("category_id", form.category_id);
+      fd.append("group_id", form.group_id || "");
       fd.append("name", form.name.trim());
       fd.append("description", form.description);
       fd.append("stock", form.stock);
@@ -252,7 +275,7 @@ export default function GearsPage() {
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
         {/* Filters */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -265,7 +288,19 @@ export default function GearsPage() {
               className="w-full h-10 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-[0.625rem] focus:outline-none focus:bg-white focus:border-emerald-600"
             />
           </div>
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
+            <AppSelect
+              options={groupOptions}
+              value={groupId}
+              onChange={(val) => {
+                setGroupId(val);
+                setPage(1);
+              }}
+              placeholder="Semua Group"
+              isClearable
+            />
+          </div>
+          <div className="md:col-span-3">
             <AppSelect
               options={categoryOptions}
               value={categoryId}
@@ -277,7 +312,7 @@ export default function GearsPage() {
               isClearable
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <AppSelect
               options={STATUS_OPTIONS}
               value={statusFilter}
@@ -285,7 +320,7 @@ export default function GearsPage() {
                 setStatusFilter(val);
                 setPage(1);
               }}
-              placeholder="Semua Status"
+              placeholder="Status"
               isSearchable={false}
             />
           </div>
@@ -329,7 +364,14 @@ export default function GearsPage() {
                             <span className="font-semibold text-slate-900">{g.name}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{g.category_name}</td>
+                        <td className="px-4 py-3 text-slate-600">
+                          <div>{g.category_name}</div>
+                          {g.group_name && (
+                            <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-medium">
+                              {g.group_name}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{g.stock} unit</td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1.5">
@@ -425,6 +467,19 @@ export default function GearsPage() {
                 value={form.category_id}
                 onChange={(val) => setForm({ ...form, category_id: val })}
                 placeholder="Pilih kategori"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Group Produk (Opsional)
+              </label>
+              <AppSelect
+                options={formGroupOptions}
+                value={form.group_id}
+                onChange={(val) => setForm({ ...form, group_id: val })}
+                placeholder="Pilih group produk..."
+                isClearable
               />
             </div>
 

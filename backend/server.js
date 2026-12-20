@@ -185,9 +185,25 @@ const authenticate = (req, res, next) => {
   }
 };
 
-// Ensure default admin exists
+// Ensure default admin and schema migrations exist
 const ensureDefaultAdmin = async () => {
   try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS gear_groups (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        slug VARCHAR(120) NOT NULL UNIQUE,
+        description TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    const [cols] = await pool.query("SHOW COLUMNS FROM gears LIKE 'group_id'");
+    if (cols.length === 0) {
+      await pool.query(
+        "ALTER TABLE gears ADD COLUMN group_id INT NULL AFTER category_id, ADD CONSTRAINT fk_gears_group FOREIGN KEY (group_id) REFERENCES gear_groups(id) ON DELETE SET NULL"
+      );
+    }
+
     const [rows] = await pool.query("SELECT id FROM users LIMIT 1");
     if (rows.length === 0) {
       const hashed = await bcrypt.hash("admin123", 10);
@@ -198,7 +214,7 @@ const ensureDefaultAdmin = async () => {
       console.log("Default admin created: admin@mageroutdoor.com / admin123");
     }
   } catch (err) {
-    console.warn("Note: Could not check/seed default admin yet:", err.message);
+    console.warn("Note: Could not run startup checks yet:", err.message);
   }
 };
 
@@ -382,11 +398,87 @@ app.delete("/api/categories/:id", authenticate, async (req, res) => {
   }
 });
 
+// ==================== GEAR GROUPS ====================
+app.get("/api/gear-groups", async (req, res) => {
+  try {
+    const { page, limit, offset, search } = parsePagination(req.query);
+    const allowedSort = ["id", "name", "created_at"];
+    const sortBy = allowedSort.includes(req.query.sortBy) ? req.query.sortBy : "name";
+    const sortOrder = req.query.sortOrder === "desc" ? "DESC" : "ASC";
+
+    const where = search ? "WHERE name LIKE ? OR description LIKE ?" : "";
+    const params = search ? [`%${search}%`, `%${search}%`] : [];
+
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM gear_groups ${where}`,
+      params
+    );
+    const [rows] = await pool.query(
+      `SELECT * FROM gear_groups ${where} ORDER BY ${sortBy} ${sortOrder} LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    res.json({
+      success: true,
+      data: rows,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post("/api/gear-groups", authenticate, async (req, res) => {
+  try {
+    const { name, description } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: "Nama group wajib diisi" });
+    }
+    const slug = `${slugify(name)}-${Date.now().toString().slice(-4)}`;
+    const [result] = await pool.query(
+      "INSERT INTO gear_groups (name, slug, description) VALUES (?, ?, ?)",
+      [name.trim(), slug, description || ""]
+    );
+    res.status(201).json({
+      success: true,
+      data: { id: result.insertId, name: name.trim(), slug, description },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put("/api/gear-groups/:id", authenticate, async (req, res) => {
+  try {
+    const { name, description } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: "Nama group wajib diisi" });
+    }
+    await pool.query("UPDATE gear_groups SET name = ?, description = ? WHERE id = ?", [
+      name.trim(),
+      description || "",
+      req.params.id,
+    ]);
+    res.json({ success: true, message: "Group berhasil diperbarui" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete("/api/gear-groups/:id", authenticate, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM gear_groups WHERE id = ?", [req.params.id]);
+    res.json({ success: true, message: "Group berhasil dihapus" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // ==================== GEARS & DYNAMIC PRICING ====================
 app.get("/api/gears", async (req, res) => {
   try {
     const { page, limit, offset, search } = parsePagination(req.query);
-    const { category_id, status, sortBy: rawSort, sortOrder: rawOrder } = req.query;
+    const { category_id, group_id, status, sortBy: rawSort, sortOrder: rawOrder } = req.query;
 
     const allowedSort = ["id", "name", "price_1_day", "stock", "created_at"];
     const sortBy = allowedSort.includes(rawSort) ? `g.${rawSort}` : "g.created_at";
@@ -396,12 +488,16 @@ app.get("/api/gears", async (req, res) => {
     const params = [];
 
     if (search) {
-      conditions.push("(g.name LIKE ? OR g.description LIKE ? OR c.name LIKE ?)");
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      conditions.push("(g.name LIKE ? OR g.description LIKE ? OR c.name LIKE ? OR gg.name LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
     if (category_id) {
       conditions.push("g.category_id = ?");
       params.push(Number(category_id));
+    }
+    if (group_id) {
+      conditions.push("g.group_id = ?");
+      params.push(Number(group_id));
     }
     if (status) {
       conditions.push("g.status = ?");
@@ -411,14 +507,19 @@ app.get("/api/gears", async (req, res) => {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [[{ total }]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM gears g LEFT JOIN categories c ON g.category_id = c.id ${where}`,
+      `SELECT COUNT(*) AS total
+       FROM gears g
+       LEFT JOIN categories c ON g.category_id = c.id
+       LEFT JOIN gear_groups gg ON g.group_id = gg.id
+       ${where}`,
       params
     );
 
     const [gears] = await pool.query(
-      `SELECT g.*, c.name AS category_name
+      `SELECT g.*, c.name AS category_name, gg.name AS group_name
        FROM gears g
        LEFT JOIN categories c ON g.category_id = c.id
+       LEFT JOIN gear_groups gg ON g.group_id = gg.id
        ${where}
        ORDER BY ${sortBy} ${sortOrder}
        LIMIT ? OFFSET ?`,
@@ -476,7 +577,7 @@ app.get("/api/gears/:id", async (req, res) => {
 app.post("/api/gears", authenticate, upload.single("image"), async (req, res) => {
   const conn = await pool.getConnection();
   try {
-    const { category_id, name, description, stock, price_1_day, status, pricing_tiers } = req.body;
+    const { category_id, group_id, name, description, stock, price_1_day, status, pricing_tiers } = req.body;
     if (!name || !category_id || !price_1_day) {
       return res.status(400).json({
         success: false,
@@ -491,13 +592,15 @@ app.post("/api/gears", authenticate, upload.single("image"), async (req, res) =>
 
     const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
     const slug = `${slugify(name)}-${Date.now().toString().slice(-5)}`;
+    const parsedGroupId = group_id ? Number(group_id) : null;
 
     await conn.beginTransaction();
     const [result] = await conn.query(
-      `INSERT INTO gears (category_id, name, slug, description, stock, image_url, price_1_day, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO gears (category_id, group_id, name, slug, description, stock, image_url, price_1_day, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         Number(category_id),
+        parsedGroupId,
         name.trim(),
         slug,
         description || "",
@@ -545,7 +648,7 @@ app.put("/api/gears/:id", authenticate, upload.single("image"), async (req, res)
   const conn = await pool.getConnection();
   try {
     const gearId = req.params.id;
-    const { category_id, name, description, stock, price_1_day, status, pricing_tiers } = req.body;
+    const { category_id, group_id, name, description, stock, price_1_day, status, pricing_tiers } = req.body;
 
     const [existing] = await conn.query("SELECT * FROM gears WHERE id = ? LIMIT 1", [gearId]);
     if (existing.length === 0) {
@@ -558,14 +661,17 @@ app.put("/api/gears/:id", authenticate, upload.single("image"), async (req, res)
     }
 
     const imageUrl = req.file ? `/uploads/${req.file.filename}` : existing[0].image_url;
+    const nextGroupId =
+      group_id !== undefined ? (group_id ? Number(group_id) : null) : existing[0].group_id;
 
     await conn.beginTransaction();
     await conn.query(
       `UPDATE gears
-       SET category_id = ?, name = ?, description = ?, stock = ?, image_url = ?, price_1_day = ?, status = ?
+       SET category_id = ?, group_id = ?, name = ?, description = ?, stock = ?, image_url = ?, price_1_day = ?, status = ?
        WHERE id = ?`,
       [
         Number(category_id || existing[0].category_id),
+        nextGroupId,
         (name || existing[0].name).trim(),
         description !== undefined ? description : existing[0].description,
         stock !== undefined ? Math.max(0, Number(stock)) : existing[0].stock,
@@ -691,8 +797,20 @@ app.post("/api/pricing/calculate", async (req, res) => {
 // ==================== BOOKINGS ====================
 app.get("/api/bookings", authenticate, async (req, res) => {
   try {
-    const { page, limit, offset, search } = parsePagination(req.query);
-    const { status, payment_status, start_date, end_date, sortBy: rawSort, sortOrder: rawOrder } = req.query;
+    const { page, limit: rawLimit, offset: rawOffset, search } = parsePagination(req.query);
+    const {
+      status,
+      payment_status,
+      start_date,
+      end_date,
+      overlap_start,
+      overlap_end,
+      sortBy: rawSort,
+      sortOrder: rawOrder,
+    } = req.query;
+
+    const limit = overlap_start ? Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 500)) : rawLimit;
+    const offset = overlap_start ? 0 : rawOffset;
 
     const allowedSort = ["id", "booking_code", "customer_name", "start_date", "total_amount", "created_at"];
     const sortBy = allowedSort.includes(rawSort) ? rawSort : "created_at";
@@ -720,6 +838,10 @@ app.get("/api/bookings", authenticate, async (req, res) => {
     if (end_date) {
       conditions.push("end_date <= ?");
       params.push(end_date);
+    }
+    if (overlap_start && overlap_end) {
+      conditions.push("NOT (end_date < ? OR start_date > ?)");
+      params.push(overlap_start, overlap_end);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -749,6 +871,103 @@ app.get("/api/bookings", authenticate, async (req, res) => {
     res.json({
       success: true,
       data: bookings,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get("/api/bookings/report", authenticate, async (req, res) => {
+  try {
+    const { page, limit, offset, search } = parsePagination(req.query);
+    const {
+      status,
+      payment_status,
+      start_date,
+      end_date,
+      export_all,
+      sortBy: rawSort,
+      sortOrder: rawOrder,
+    } = req.query;
+
+    const allowedSort = ["id", "booking_code", "customer_name", "start_date", "end_date", "total_amount", "created_at"];
+    const sortBy = allowedSort.includes(rawSort) ? rawSort : "start_date";
+    const sortOrder = rawOrder === "asc" ? "ASC" : "DESC";
+
+    const conditions = [];
+    const params = [];
+
+    if (search) {
+      conditions.push("(booking_code LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    if (status) {
+      conditions.push("status = ?");
+      params.push(status);
+    }
+    if (payment_status) {
+      conditions.push("payment_status = ?");
+      params.push(payment_status);
+    }
+    if (start_date) {
+      conditions.push("start_date >= ?");
+      params.push(start_date);
+    }
+    if (end_date) {
+      conditions.push("start_date <= ?");
+      params.push(end_date);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const [[summary]] = await pool.query(
+      `SELECT
+         COUNT(*) AS total_transactions,
+         COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS total_revenue,
+         COALESCE(SUM(CASE WHEN status != 'cancelled' THEN dp_amount ELSE 0 END), 0) AS total_dp
+       FROM bookings ${where}`,
+      params
+    );
+
+    const total = Number(summary.total_transactions) || 0;
+    const isExportAll = export_all === "true";
+
+    const [bookings] = await pool.query(
+      isExportAll
+        ? `SELECT * FROM bookings ${where} ORDER BY ${sortBy} ${sortOrder}`
+        : `SELECT * FROM bookings ${where} ORDER BY ${sortBy} ${sortOrder} LIMIT ? OFFSET ?`,
+      isExportAll ? params : [...params, limit, offset]
+    );
+
+    if (bookings.length > 0) {
+      const bookingIds = bookings.map((b) => b.id);
+      const [items] = await pool.query(
+        "SELECT * FROM booking_items WHERE booking_id IN (?)",
+        [bookingIds]
+      );
+      const itemMap = new Map();
+      for (const it of items) {
+        if (!itemMap.has(it.booking_id)) itemMap.set(it.booking_id, []);
+        itemMap.get(it.booking_id).push(it);
+      }
+      for (const b of bookings) {
+        b.items = itemMap.get(b.id) || [];
+      }
+    }
+
+    const totalRevenue = Number(summary.total_revenue) || 0;
+    const totalDp = Number(summary.total_dp) || 0;
+
+    res.json({
+      success: true,
+      data: bookings,
+      summary: {
+        total_transactions: total,
+        total_revenue: totalRevenue,
+        total_dp: totalDp,
+        total_remaining: Math.max(0, totalRevenue - totalDp),
+      },
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
     });
   } catch (err) {

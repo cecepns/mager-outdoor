@@ -11,6 +11,10 @@ export const API_ENDPOINTS = {
     LIST: "/categories",
     DETAIL: (id) => `/categories/${id}`,
   },
+  GEAR_GROUPS: {
+    LIST: "/gear-groups",
+    DETAIL: (id) => `/gear-groups/${id}`,
+  },
   GEARS: {
     LIST: "/gears",
     DETAIL: (id) => `/gears/${id}`,
@@ -20,6 +24,7 @@ export const API_ENDPOINTS = {
   },
   BOOKINGS: {
     LIST: "/bookings",
+    REPORT: "/bookings/report",
     DETAIL: (id) => `/bookings/${id}`,
     TRACK: (code) => `/bookings/track/${code}`,
   },

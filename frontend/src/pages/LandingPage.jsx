@@ -40,6 +40,7 @@ const SORT_OPTIONS = [
 export default function LandingPage() {
   const [gears, setGears] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [gearGroups, setGearGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -47,10 +48,11 @@ export default function LandingPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 350);
   const [categoryId, setCategoryId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [sortOption, setSortOption] = useState("created_at:desc");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+  const [limit, setLimit] = useState(25);
+  const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, totalPages: 1 });
 
   // Rental dates
   const [startDate, setStartDate] = useState(() => new Date());
@@ -79,10 +81,13 @@ export default function LandingPage() {
     [startDate, endDate]
   );
 
-  // Fetch categories once
+  // Fetch categories & groups once
   useEffect(() => {
     request({ url: API_ENDPOINTS.CATEGORIES.LIST, params: { limit: 100 } })
       .then((res) => setCategories(res.data || []))
+      .catch(() => {});
+    request({ url: API_ENDPOINTS.GEAR_GROUPS.LIST, params: { limit: 100 } })
+      .then((res) => setGearGroups(res.data || []))
       .catch(() => {});
   }, []);
 
@@ -99,13 +104,14 @@ export default function LandingPage() {
           limit,
           search: debouncedSearch,
           category_id: categoryId || undefined,
+          group_id: groupId || undefined,
           status: "available",
           sortBy,
           sortOrder,
         },
       });
       setGears(res.data || []);
-      setPagination(res.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
+      setPagination(res.pagination || { page: 1, limit: 25, total: 0, totalPages: 1 });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -115,7 +121,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     fetchGears();
-  }, [page, limit, debouncedSearch, categoryId, sortOption]);
+  }, [page, limit, debouncedSearch, categoryId, groupId, sortOption]);
 
   const categoryOptions = useMemo(
     () => [
@@ -124,6 +130,24 @@ export default function LandingPage() {
     ],
     [categories]
   );
+
+  const groupOptions = useMemo(
+    () => [
+      { value: "", label: "Semua Group" },
+      ...gearGroups.map((g) => ({ value: g.id, label: g.name })),
+    ],
+    [gearGroups]
+  );
+
+  const groupedGears = useMemo(() => {
+    const map = new Map();
+    for (const gear of gears) {
+      const groupName = gear.group_name || gear.category_name || "Lainnya";
+      if (!map.has(groupName)) map.set(groupName, []);
+      map.get(groupName).push(gear);
+    }
+    return Array.from(map.entries()).map(([name, items]) => ({ name, items }));
+  }, [gears]);
 
   const applyDurationPreset = (days) => {
     const base = startDate || new Date();
@@ -358,7 +382,7 @@ export default function LandingPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         {/* Filter Bar */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -372,7 +396,20 @@ export default function LandingPage() {
             />
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
+            <AppSelect
+              options={groupOptions}
+              value={groupId}
+              onChange={(val) => {
+                setGroupId(val);
+                setPage(1);
+              }}
+              placeholder="Semua Group"
+              isClearable
+            />
+          </div>
+
+          <div className="md:col-span-3">
             <AppSelect
               options={categoryOptions}
               value={categoryId}
@@ -385,7 +422,7 @@ export default function LandingPage() {
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <AppSelect
               options={SORT_OPTIONS}
               value={sortOption}
@@ -395,7 +432,44 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Gear Grid */}
+        {/* Quick Group Tabs */}
+        {gearGroups.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => {
+                setGroupId("");
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
+                !groupId
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              Semua Group
+            </button>
+            {gearGroups.map((grp) => (
+              <button
+                key={grp.id}
+                type="button"
+                onClick={() => {
+                  setGroupId(grp.id);
+                  setPage(1);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
+                  String(groupId) === String(grp.id)
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                {grp.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Gear Grid (Grouped by Category) */}
         {loading ? (
           <LoadingSkeleton rows={6} />
         ) : error ? (
@@ -406,103 +480,123 @@ export default function LandingPage() {
             description="Coba ubah kata kunci pencarian atau filter kategori."
           />
         ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {gears.map((gear) => {
-                const calc = calculateOptimalPrice(gear.price_1_day, gear.pricing_tiers, durationDays);
-                const inCart = cart.find((c) => c.gear.id === gear.id);
-                const imgSrc = getImageUrl(gear.image_url);
+          <div className="space-y-8">
+            {groupedGears.map((group) => (
+              <section key={group.name} className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 uppercase tracking-wide">
+                    {group.name}
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-200/70 text-slate-700 text-xs font-semibold">
+                    {group.items.length} alat
+                  </span>
+                  <div className="flex-1 h-px bg-slate-200" />
+                </div>
 
-                return (
-                  <div
-                    key={gear.id}
-                    className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col hover:shadow-lg transition-shadow"
-                  >
-                    <div className="aspect-[4/3] bg-slate-100 relative overflow-hidden flex items-center justify-center">
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={gear.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Tent className="w-14 h-14 text-slate-300" />
-                      )}
-                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-900/75 backdrop-blur-sm text-white text-[11px] font-medium">
-                        {gear.category_name}
-                      </span>
-                      <span className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-semibold">
-                        Stok: {gear.stock}
-                      </span>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                  {group.items.map((gear) => {
+                    const calc = calculateOptimalPrice(
+                      gear.price_1_day,
+                      gear.pricing_tiers,
+                      durationDays
+                    );
+                    const inCart = cart.find((c) => c.gear.id === gear.id);
+                    const imgSrc = getImageUrl(gear.image_url);
 
-                    <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                      <div>
-                        <h3 className="font-bold text-slate-900 line-clamp-2">{gear.name}</h3>
-                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                          {gear.description || "Peralatan outdoor siap pakai."}
-                        </p>
-                      </div>
+                    return (
+                      <div
+                        key={gear.id}
+                        className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col hover:shadow-lg transition-shadow"
+                      >
+                        <div className="aspect-[4/3] bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                          {imgSrc ? (
+                            <img
+                              src={imgSrc}
+                              alt={gear.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Tent className="w-14 h-14 text-slate-300" />
+                          )}
+                          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-900/75 backdrop-blur-sm text-white text-[11px] font-medium">
+                            {gear.category_name}
+                          </span>
+                          <span className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-semibold">
+                            Stok: {gear.stock}
+                          </span>
+                        </div>
 
-                      {/* Dynamic Pricing Display */}
-                      <div className="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-100">
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs text-slate-500">Total {durationDays} Hari:</span>
-                          {calc.savings > 0 && (
-                            <span className="text-[11px] line-through text-slate-400">
-                              {formatRupiah(calc.normalPrice)}
-                            </span>
+                        <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                          <div>
+                            <h3 className="font-bold text-slate-900 line-clamp-2">{gear.name}</h3>
+                            <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                              {gear.description || "Peralatan outdoor siap pakai."}
+                            </p>
+                          </div>
+
+                          {/* Dynamic Pricing Display */}
+                          <div className="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-100">
+                            <div className="flex items-baseline justify-between">
+                              <span className="text-xs text-slate-500">
+                                Total {durationDays} Hari:
+                              </span>
+                              {calc.savings > 0 && (
+                                <span className="text-[11px] line-through text-slate-400">
+                                  {formatRupiah(calc.normalPrice)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-lg font-extrabold text-emerald-700">
+                                {calc.unitPrice === 0 ? "Gratis" : formatRupiah(calc.unitPrice)}
+                              </span>
+                              {calc.savings > 0 && (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                                  Hemat {formatRupiah(calc.savings)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500">{calc.pricingNote}</p>
+                          </div>
+
+                          {inCart ? (
+                            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(gear.id, -1)}
+                                className="w-8 h-8 rounded-lg bg-white text-emerald-700 flex items-center justify-center shadow-sm hover:bg-emerald-100"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span className="text-sm font-bold text-emerald-900">
+                                {inCart.quantity} di keranjang
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(gear.id, 1)}
+                                className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm hover:bg-emerald-700"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={gear.stock <= 0}
+                              onClick={() => addToCart(gear)}
+                              className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            >
+                              <Plus className="w-4 h-4" />
+                              {gear.stock > 0 ? "Pilih Alat" : "Stok Habis"}
+                            </button>
                           )}
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-lg font-extrabold text-emerald-700">
-                            {formatRupiah(calc.unitPrice)}
-                          </span>
-                          {calc.savings > 0 && (
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                              Hemat {formatRupiah(calc.savings)}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500">{calc.pricingNote}</p>
                       </div>
-
-                      {inCart ? (
-                        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-1.5">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(gear.id, -1)}
-                            className="w-8 h-8 rounded-lg bg-white text-emerald-700 flex items-center justify-center shadow-sm hover:bg-emerald-100"
-                          >
-                            <Minus className="w-4 h-4" />
-                          </button>
-                          <span className="text-sm font-bold text-emerald-900">
-                            {inCart.quantity} di keranjang
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(gear.id, 1)}
-                            className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm hover:bg-emerald-700"
-                          >
-                            <Plus className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={gear.stock <= 0}
-                          onClick={() => addToCart(gear)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                          <Plus className="w-4 h-4" />
-                          {gear.stock > 0 ? "Pilih Alat" : "Stok Habis"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
 
             <div className="bg-white p-4 rounded-2xl border border-slate-200">
               <Pagination
@@ -517,7 +611,7 @@ export default function LandingPage() {
                 }}
               />
             </div>
-          </>
+          </div>
         )}
       </main>
 

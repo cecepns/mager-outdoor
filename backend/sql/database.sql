@@ -21,10 +21,20 @@ CREATE TABLE IF NOT EXISTS categories (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Gear Groups (Pengelompokan produk di admin, misal Camp & Tidur, Trekking)
+CREATE TABLE IF NOT EXISTS gear_groups (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  slug VARCHAR(120) NOT NULL UNIQUE,
+  description TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Camping Gear
 CREATE TABLE IF NOT EXISTS gears (
   id INT AUTO_INCREMENT PRIMARY KEY,
   category_id INT NOT NULL,
+  group_id INT NULL,
   name VARCHAR(150) NOT NULL,
   slug VARCHAR(170) NOT NULL UNIQUE,
   description TEXT,
@@ -34,7 +44,8 @@ CREATE TABLE IF NOT EXISTS gears (
   status ENUM('available', 'maintenance', 'inactive') NOT NULL DEFAULT 'available',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_gears_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT
+  CONSTRAINT fk_gears_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_gears_group FOREIGN KEY (group_id) REFERENCES gear_groups(id) ON DELETE SET NULL
 );
 
 -- Dynamic Pricing Tiers (1 hari, 2 hari, 3 hari, 7 hari / 1 minggu, dst)
@@ -91,17 +102,23 @@ INSERT INTO categories (id, name, slug, description) VALUES
 (5, 'Penerangan & Aksesori', 'penerangan-aksesori', 'Headlamp, lampu tenda, trekking pole, dan kursi lipat')
 ON DUPLICATE KEY UPDATE name = VALUES(name);
 
--- Sample Gears
-INSERT INTO gears (id, category_id, name, slug, description, stock, price_1_day, status) VALUES
-(1, 1, 'Tenda Dome Kapasitas 4 Orang Double Layer', 'tenda-dome-4p-double-layer', 'Tenda waterproof PU 3000mm, frame fiberglass/alloy kokoh, cocok untuk keluarga atau rombongan.', 8, 55000, 'available'),
-(2, 1, 'Tenda Ultralight 2 Orang Alloy Frame', 'tenda-ultralight-2p', 'Tenda ringan 1.8 kg dengan frame aluminium alloy, tahan angin gunung.', 10, 45000, 'available'),
-(3, 2, 'Carrier 60L + Raincover', 'carrier-60l-raincover', 'Tas gunung ergonomis dengan backsystem nyaman dan raincover bawaan.', 12, 35000, 'available'),
-(4, 3, 'Sleeping Bag Polar Bulu Angsa Sintetis', 'sleeping-bag-polar', 'Nyaman hingga suhu 5 derajat Celcius, compact dan ringan.', 20, 20000, 'available'),
-(5, 4, 'Paket Kompor Windproof + Nesting 4 Orang', 'paket-kompor-nesting', 'Kompor bunga anti angin lengkap dengan nesting panci, wajan, dan teko.', 15, 25000, 'available'),
-(6, 5, 'Kursi Lipat Camping + Meja Portable', 'kursi-meja-portable', 'Set santai camping estetik, kuat menahan beban hingga 120 kg.', 10, 30000, 'available'),
-(7, 5, 'Headlamp LED Rechargeable 500 Lumens', 'headlamp-led-500lm', 'Lampu kepala tahan air IPX4 dengan baterai tahan hingga 12 jam.', 18, 15000, 'available'),
-(8, 1, 'Flysheet 3x4m + 2 Tiang Besi', 'flysheet-3x4-tiang', 'Pelindung hujan dan terik matahari untuk area santai camp.', 9, 25000, 'available')
+-- Sample Gear Groups
+INSERT INTO gear_groups (id, name, slug, description) VALUES
+(1, 'Camp & Tidur', 'camp-tidur', 'Perlengkapan tenda, tidur, matras, dan penerangan camp'),
+(2, 'Trekking', 'trekking', 'Perlengkapan pendakian, tas carrier, dan aksesori tracking')
 ON DUPLICATE KEY UPDATE name = VALUES(name);
+
+-- Sample Gears
+INSERT INTO gears (id, category_id, group_id, name, slug, description, stock, price_1_day, status) VALUES
+(1, 1, 1, 'Tenda Dome Kapasitas 4 Orang Double Layer', 'tenda-dome-4p-double-layer', 'Tenda waterproof PU 3000mm, frame fiberglass/alloy kokoh, cocok untuk keluarga atau rombongan.', 8, 55000, 'available'),
+(2, 1, 1, 'Tenda Ultralight 2 Orang Alloy Frame', 'tenda-ultralight-2p', 'Tenda ringan 1.8 kg dengan frame aluminium alloy, tahan angin gunung.', 10, 45000, 'available'),
+(3, 2, 2, 'Carrier 60L + Raincover', 'carrier-60l-raincover', 'Tas gunung ergonomis dengan backsystem nyaman dan raincover bawaan.', 12, 35000, 'available'),
+(4, 3, 1, 'Sleeping Bag Polar Bulu Angsa Sintetis', 'sleeping-bag-polar', 'Nyaman hingga suhu 5 derajat Celcius, compact dan ringan.', 20, 20000, 'available'),
+(5, 4, 1, 'Paket Kompor Windproof + Nesting 4 Orang', 'paket-kompor-nesting', 'Kompor bunga anti angin lengkap dengan nesting panci, wajan, dan teko.', 15, 25000, 'available'),
+(6, 5, 1, 'Kursi Lipat Camping + Meja Portable', 'kursi-meja-portable', 'Set santai camping estetik, kuat menahan beban hingga 120 kg.', 10, 30000, 'available'),
+(7, 5, 2, 'Headlamp LED Rechargeable 500 Lumens', 'headlamp-led-500lm', 'Lampu kepala tahan air IPX4 dengan baterai tahan hingga 12 jam.', 18, 15000, 'available'),
+(8, 1, 1, 'Flysheet 3x4m + 2 Tiang Besi', 'flysheet-3x4-tiang', 'Pelindung hujan dan terik matahari untuk area santai camp.', 9, 25000, 'available')
+ON DUPLICATE KEY UPDATE name = VALUES(name), group_id = VALUES(group_id);
 
 -- Sample Dynamic Pricing Tiers (1 Hari, 2 Hari, 3 Hari, 7 Hari / 1 Minggu)
 INSERT INTO gear_pricing_tiers (gear_id, days, label, price) VALUES

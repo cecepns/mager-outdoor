@@ -4,7 +4,10 @@ import {
   LayoutDashboard,
   Tent,
   Tags,
+  Layers,
   CalendarCheck2,
+  CalendarDays,
+  FileSpreadsheet,
   LogOut,
   Menu,
   X,
@@ -17,8 +20,11 @@ import { useAuth } from "@/context/AuthContext";
 const NAV_ITEMS = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/admin/bookings", label: "Management Booking", icon: CalendarCheck2 },
+  { to: "/admin/calendar", label: "Kalender Booking", icon: CalendarDays },
   { to: "/admin/gears", label: "Alat Camping", icon: Tent },
+  { to: "/admin/groups", label: "Group Produk", icon: Layers },
   { to: "/admin/categories", label: "Kategori Alat", icon: Tags },
+  { to: "/admin/reports", label: "Laporan & Excel", icon: FileSpreadsheet },
 ];
 
 export default function AdminLayout() {

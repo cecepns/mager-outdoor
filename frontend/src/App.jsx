@@ -7,7 +7,10 @@ import AdminLayout from "@/components/layout/AdminLayout";
 import DashboardPage from "@/pages/admin/DashboardPage";
 import GearsPage from "@/pages/admin/GearsPage";
 import CategoriesPage from "@/pages/admin/CategoriesPage";
+import GearGroupsPage from "@/pages/admin/GearGroupsPage";
 import BookingsPage from "@/pages/admin/BookingsPage";
+import BookingCalendarPage from "@/pages/admin/BookingCalendarPage";
+import ReportsPage from "@/pages/admin/ReportsPage";
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -35,8 +38,11 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
             <Route path="gears" element={<GearsPage />} />
+            <Route path="groups" element={<GearGroupsPage />} />
             <Route path="categories" element={<CategoriesPage />} />
             <Route path="bookings" element={<BookingsPage />} />
+            <Route path="calendar" element={<BookingCalendarPage />} />
+            <Route path="reports" element={<ReportsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
