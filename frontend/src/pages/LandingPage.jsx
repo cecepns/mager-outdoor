@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { addDays } from "date-fns";
 import {
@@ -302,6 +303,13 @@ export default function LandingPage() {
                 </span>
               )}
             </button>
+
+            <Link
+              to="/admin/login"
+              className="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 transition-colors"
+            >
+              Login
+            </Link>
           </div>
         </div>
       </header>

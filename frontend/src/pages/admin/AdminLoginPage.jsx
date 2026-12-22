@@ -8,8 +8,8 @@ import PwaInstallButton from "@/components/common/PwaInstallButton";
 export default function AdminLoginPage() {
   const { login, loading } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("admin@mageroutdoor.com");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -48,6 +48,7 @@ export default function AdminLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="Masukkan email"
                 className="w-full h-10 pl-10 pr-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               />
             </div>
@@ -62,6 +63,7 @@ export default function AdminLoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
                 className="w-full h-10 pl-10 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               />
               <button
