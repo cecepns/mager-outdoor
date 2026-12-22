@@ -49,6 +49,7 @@ export default function AppSelect({
   isClearable = false,
   isSearchable = true,
   isDisabled = false,
+  formatOptionLabel = undefined,
   className = "",
 }) {
   const selectedOption =
@@ -64,6 +65,7 @@ export default function AppSelect({
       isClearable={isClearable}
       isSearchable={isSearchable}
       isDisabled={isDisabled}
+      formatOptionLabel={formatOptionLabel}
       styles={customStyles}
       menuPortalTarget={typeof document !== "undefined" ? document.body : null}
       noOptionsMessage={() => "Tidak ada pilihan"}

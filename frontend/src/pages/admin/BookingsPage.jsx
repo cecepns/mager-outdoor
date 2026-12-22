@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { addDays } from "date-fns";
-import { Plus, Search, Pencil, Trash2, Printer, X } from "lucide-react";
+import { Plus, Minus, Search, Pencil, Trash2, Printer, X, Tent } from "lucide-react";
 import { request } from "@/utils/request";
 import { API_ENDPOINTS } from "@/utils/endpoints";
 import {
@@ -9,6 +9,7 @@ import {
   calculateOptimalPrice,
   formatDateID,
   formatRupiah,
+  getImageUrl,
   toISODate,
 } from "@/utils/formatters";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -41,6 +42,7 @@ const PAYMENT_STATUS_OPTIONS = [
 export default function BookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [gears, setGears] = useState([]);
+  const [gearGroups, setGearGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -75,6 +77,8 @@ export default function BookingsPage() {
     items: [],
   });
   const [selectedGearId, setSelectedGearId] = useState("");
+  const [posSearch, setPosSearch] = useState("");
+  const [posGroupId, setPosGroupId] = useState("");
 
   // Edit Form
   const [editForm, setEditForm] = useState({
@@ -87,6 +91,9 @@ export default function BookingsPage() {
   useEffect(() => {
     request({ url: API_ENDPOINTS.GEARS.LIST, params: { limit: 100, status: "available" } })
       .then((res) => setGears(res.data || []))
+      .catch(() => {});
+    request({ url: API_ENDPOINTS.GEAR_GROUPS.LIST, params: { limit: 100 } })
+      .then((res) => setGearGroups(res.data || []))
       .catch(() => {});
   }, []);
 
@@ -124,9 +131,49 @@ export default function BookingsPage() {
       gears.map((g) => ({
         value: g.id,
         label: `${g.name} (Stok: ${g.stock} • ${formatRupiah(g.price_1_day)}/h)`,
+        gear: g,
       })),
     [gears]
   );
+
+  const posGroupOptions = useMemo(
+    () => [
+      { value: "", label: "Semua Group" },
+      ...gearGroups.map((grp) => ({ value: grp.id, label: grp.name })),
+    ],
+    [gearGroups]
+  );
+
+  const filteredPosGears = useMemo(() => {
+    return gears.filter((g) => {
+      const matchGroup = !posGroupId || String(g.group_id) === String(posGroupId);
+      const q = posSearch.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        g.name.toLowerCase().includes(q) ||
+        (g.category_name || "").toLowerCase().includes(q) ||
+        (g.group_name || "").toLowerCase().includes(q);
+      return matchGroup && matchSearch;
+    });
+  }, [gears, posGroupId, posSearch]);
+
+  const addGearById = (gearId) => {
+    if (!gearId) return;
+    setCreateForm((prev) => {
+      const exists = prev.items.find((i) => Number(i.gear_id) === Number(gearId));
+      if (exists) {
+        return {
+          ...prev,
+          items: prev.items.map((i) =>
+            Number(i.gear_id) === Number(gearId)
+              ? { ...i, quantity: (Number(i.quantity) || 1) + 1 }
+              : i
+          ),
+        };
+      }
+      return { ...prev, items: [...prev.items, { gear_id: Number(gearId), quantity: 1 }] };
+    });
+  };
 
   const createDuration = useMemo(
     () => calcDurationDays(createForm.start_date, createForm.end_date),
@@ -455,183 +502,335 @@ export default function BookingsPage() {
         )}
       </div>
 
-      {/* Create Booking Modal */}
+      {/* Create Booking Modal (Kasir / POS) */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        title="Buat Booking Baru (Walk-in)"
-        maxWidth="max-w-2xl"
+        title="Kasir Booking Sewa (Walk-in)"
+        maxWidth="max-w-5xl"
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nama Penyewa <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={createForm.customer_name}
-                onChange={(e) => setCreateForm({ ...createForm, customer_name: e.target.value })}
-                className="w-full h-10 px-3 text-sm border border-slate-200 rounded-[0.625rem]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                No. HP / WhatsApp <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="tel"
-                required
-                value={createForm.customer_phone}
-                onChange={(e) => setCreateForm({ ...createForm, customer_phone: e.target.value })}
-                className="w-full h-10 px-3 text-sm border border-slate-200 rounded-[0.625rem]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal Ambil</label>
-              <AppDatePicker
-                selected={createForm.start_date}
-                onChange={(d) => {
-                  if (!d) return;
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    start_date: d,
-                    end_date: prev.end_date <= d ? addDays(d, 1) : prev.end_date,
-                  }));
-                }}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Tanggal Kembali ({createDuration} Hari)
-              </label>
-              <AppDatePicker
-                selected={createForm.end_date}
-                minDate={addDays(createForm.start_date || new Date(), 1)}
-                onChange={(d) => d && setCreateForm({ ...createForm, end_date: d })}
-              />
-            </div>
-          </div>
-
-          {/* Add Gear */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+        <form onSubmit={handleCreateSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: POS Product Catalog */}
+          <div className="lg:col-span-7 flex flex-col gap-3">
+            {/* Quick Dropdown Picker with Images */}
             <div className="flex gap-2">
               <div className="flex-1">
                 <AppSelect
                   options={gearOptions}
                   value={selectedGearId}
                   onChange={setSelectedGearId}
-                  placeholder="Pilih alat camping..."
+                  placeholder="Cari / pilih alat cepat..."
+                  formatOptionLabel={(opt) => {
+                    const g = opt.gear;
+                    if (!g) return opt.label;
+                    const imgSrc = getImageUrl(g.image_url);
+                    return (
+                      <div className="flex items-center gap-2.5 py-0.5">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+                          {imgSrc ? (
+                            <img src={imgSrc} alt={g.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Tent className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold truncate">{g.name}</p>
+                          <p className="text-[11px] opacity-75">
+                            Stok: {g.stock} • {formatRupiah(g.price_1_day)}/hari
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }}
                 />
               </div>
               <button
                 type="button"
                 onClick={addGearToCreate}
-                className="px-4 h-10 rounded-[0.625rem] bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                className="px-4 h-10 rounded-[0.625rem] bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 whitespace-nowrap"
               >
                 + Tambah
               </button>
             </div>
 
-            {createSummary.items.map((it, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200 text-xs"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-slate-900 truncate">{it.gear_name}</p>
-                  <p className="text-slate-500">
-                    {formatRupiah(it.unit_price)} ({it.pricing_note})
-                  </p>
-                </div>
+            {/* POS Search & Group Filter */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={it.quantity}
-                  onChange={(e) => {
-                    const raw = e.target.value.replace(/\D/g, "");
-                    const qty = raw === "" ? "" : Number(raw);
-                    setCreateForm((prev) => ({
-                      ...prev,
-                      items: prev.items.map((item, i) =>
-                        i === idx ? { ...item, quantity: qty } : item
-                      ),
-                    }));
-                  }}
-                  onBlur={() => {
-                    setCreateForm((prev) => ({
-                      ...prev,
-                      items: prev.items.map((item, i) =>
-                        i === idx
-                          ? { ...item, quantity: Math.max(1, Number(item.quantity) || 1) }
-                          : item
-                      ),
-                    }));
-                  }}
-                  className="w-14 h-8 px-2 text-center border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+                  value={posSearch}
+                  onChange={(e) => setPosSearch(e.target.value)}
+                  placeholder="Filter daftar produk..."
+                  className="w-full h-9 pl-8 pr-3 text-xs bg-slate-50 border border-slate-200 rounded-[0.625rem] focus:outline-none focus:bg-white focus:border-emerald-600"
                 />
-                <span className="font-bold text-emerald-700 w-24 text-right">
-                  {formatRupiah(it.subtotal)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
+              </div>
+              <AppSelect
+                options={posGroupOptions}
+                value={posGroupId}
+                onChange={setPosGroupId}
+                placeholder="Semua Group"
+                isClearable
+              />
+            </div>
+
+            {/* Visual POS Product Grid */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[380px] overflow-y-auto">
+              {filteredPosGears.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-8">
+                  Produk tidak ditemukan.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {filteredPosGears.map((g) => {
+                    const imgSrc = getImageUrl(g.image_url);
+                    const calc = calculateOptimalPrice(g.price_1_day, g.pricing_tiers, createDuration);
+                    const inCart = createForm.items.find((i) => Number(i.gear_id) === Number(g.id));
+
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        disabled={g.stock <= 0}
+                        onClick={() => addGearById(g.id)}
+                        className={`text-left bg-white rounded-xl border p-2 flex flex-col gap-1.5 transition-all hover:shadow-md disabled:opacity-45 disabled:cursor-not-allowed ${
+                          inCart
+                            ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                            : "border-slate-200 hover:border-emerald-400"
+                        }`}
+                      >
+                        <div className="aspect-[4/3] w-full rounded-lg bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                          {imgSrc ? (
+                            <img src={imgSrc} alt={g.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Tent className="w-7 h-7 text-slate-300" />
+                          )}
+                          <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-white/90 text-[10px] font-semibold text-slate-700">
+                            {g.stock}
+                          </span>
+                          {inCart && (
+                            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                              {inCart.quantity}x
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold text-slate-900 line-clamp-2 leading-snug">
+                          {g.name}
+                        </p>
+                        <p className="text-xs font-bold text-emerald-700 mt-auto">
+                          {calc.unitPrice === 0 ? "Gratis" : formatRupiah(calc.unitPrice)}
+                          <span className="text-[10px] font-normal text-slate-400">
+                            {" "}
+                            /{createDuration}h
+                          </span>
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Customer Info, Cart & Payment */}
+          <div className="lg:col-span-5 flex flex-col gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Penyewa <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={createForm.customer_name}
+                  onChange={(e) => setCreateForm({ ...createForm, customer_name: e.target.value })}
+                  className="w-full h-10 px-3 text-sm border border-slate-200 rounded-[0.625rem]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  No. HP / WhatsApp <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={createForm.customer_phone}
+                  onChange={(e) => setCreateForm({ ...createForm, customer_phone: e.target.value })}
+                  className="w-full h-10 px-3 text-sm border border-slate-200 rounded-[0.625rem]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal Ambil</label>
+                <AppDatePicker
+                  selected={createForm.start_date}
+                  onChange={(d) => {
+                    if (!d) return;
                     setCreateForm((prev) => ({
                       ...prev,
-                      items: prev.items.filter((_, i) => i !== idx),
-                    }))
-                  }
-                  className="p-1 text-rose-500 hover:bg-rose-50 rounded"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                      start_date: d,
+                      end_date: prev.end_date <= d ? addDays(d, 1) : prev.end_date,
+                    }));
+                  }}
+                />
               </div>
-            ))}
-          </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Kembali ({createDuration} Hari)
+                </label>
+                <AppDatePicker
+                  selected={createForm.end_date}
+                  minDate={addDays(createForm.start_date || new Date(), 1)}
+                  onChange={(d) => d && setCreateForm({ ...createForm, end_date: d })}
+                />
+              </div>
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Status Booking</label>
-              <AppSelect
-                options={BOOKING_STATUS_OPTIONS.filter((o) => o.value !== "")}
-                value={createForm.status}
-                onChange={(val) => setCreateForm({ ...createForm, status: val })}
-                isSearchable={false}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Pembayaran</label>
-              <AppSelect
-                options={PAYMENT_STATUS_OPTIONS.filter((o) => o.value !== "")}
-                value={createForm.payment_status}
-                onChange={(val) => setCreateForm({ ...createForm, payment_status: val })}
-                isSearchable={false}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">DP</label>
-              <CurrencyInput
-                value={createForm.dp_amount}
-                onChange={(val) => setCreateForm({ ...createForm, dp_amount: val })}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-            <div>
-              <span className="text-xs text-slate-500">Total Otomatis ({createDuration} Hari):</span>
-              <p className="text-lg font-extrabold text-emerald-700">
-                {formatRupiah(createSummary.total)}
+            {/* Cart Items */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 max-h-48 overflow-y-auto">
+              <p className="text-[11px] font-bold uppercase text-slate-500">
+                Daftar Sewa ({createSummary.items.length} item)
               </p>
+              {createSummary.items.length === 0 ? (
+                <p className="text-xs text-slate-400 py-3 text-center">
+                  Klik produk di sebelah kiri untuk menambahkan ke daftar sewa.
+                </p>
+              ) : (
+                createSummary.items.map((it, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-slate-200 text-xs"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{it.gear_name}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {formatRupiah(it.unit_price)} ({it.pricing_note})
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            items: prev.items
+                              .map((item, i) =>
+                                i === idx
+                                  ? { ...item, quantity: (Number(item.quantity) || 1) - 1 }
+                                  : item
+                              )
+                              .filter((item) => Number(item.quantity) > 0),
+                          }))
+                        }
+                        className="w-6 h-6 rounded border border-slate-200 flex items-center justify-center hover:bg-slate-100"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={it.quantity}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, "");
+                          const qty = raw === "" ? "" : Number(raw);
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            items: prev.items.map((item, i) =>
+                              i === idx ? { ...item, quantity: qty } : item
+                            ),
+                          }));
+                        }}
+                        onBlur={() => {
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            items: prev.items.map((item, i) =>
+                              i === idx
+                                ? { ...item, quantity: Math.max(1, Number(item.quantity) || 1) }
+                                : item
+                            ),
+                          }));
+                        }}
+                        className="w-10 h-6 px-1 text-center border border-slate-200 rounded focus:outline-none focus:border-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            items: prev.items.map((item, i) =>
+                              i === idx
+                                ? { ...item, quantity: (Number(item.quantity) || 1) + 1 }
+                                : item
+                            ),
+                          }))
+                        }
+                        className="w-6 h-6 rounded border border-slate-200 flex items-center justify-center hover:bg-slate-100"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <span className="font-bold text-emerald-700 w-20 text-right">
+                      {formatRupiah(it.subtotal)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          items: prev.items.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="p-1 text-rose-500 hover:bg-rose-50 rounded"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {submitting ? "Menyimpan..." : "Simpan & Cetak"}
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
+                <AppSelect
+                  options={BOOKING_STATUS_OPTIONS.filter((o) => o.value !== "")}
+                  value={createForm.status}
+                  onChange={(val) => setCreateForm({ ...createForm, status: val })}
+                  isSearchable={false}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Pembayaran</label>
+                <AppSelect
+                  options={PAYMENT_STATUS_OPTIONS.filter((o) => o.value !== "")}
+                  value={createForm.payment_status}
+                  onChange={(val) => setCreateForm({ ...createForm, payment_status: val })}
+                  isSearchable={false}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">DP</label>
+                <CurrencyInput
+                  value={createForm.dp_amount}
+                  onChange={(val) => setCreateForm({ ...createForm, dp_amount: val })}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-auto">
+              <div>
+                <span className="text-xs text-slate-500">Total ({createDuration} Hari):</span>
+                <p className="text-xl font-extrabold text-emerald-700">
+                  {formatRupiah(createSummary.total)}
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {submitting ? "Menyimpan..." : "Simpan & Cetak"}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>
