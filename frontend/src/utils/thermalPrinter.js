@@ -64,25 +64,55 @@ export const connectBluetoothPrinter = async () => {
   return { device, characteristic: writableChar };
 };
 
-export const encodeBookingReceipt = (booking, settings = {}) => {
+const loadReceiptLogoCanvas = (targetWidth = 192, targetHeight = 120) => {
+  return new Promise((resolve) => {
+    if (typeof Image === "undefined" || typeof document === "undefined") {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+        resolve(canvas);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = "/logo-black.png";
+  });
+};
+
+export const encodeBookingReceipt = async (booking, settings = {}) => {
   const storeName = settings.store_name || "MAGER OUTDOOR";
   const storeTagline = settings.store_tagline || "Rental Alat Camping & Outdoor";
   const footer1 = settings.receipt_footer_1 ?? "Terima kasih telah menyewa di Mager Outdoor!";
   const footer2 = settings.receipt_footer_2 ?? "Jaga alam, bawa pulang sampahmu.";
+
+  const logoCanvas = await loadReceiptLogoCanvas(192, 120);
 
   const encoder = new ReceiptPrinterEncoder({
     language: "esc-pos",
     columns: 32,
   });
 
+  encoder.initialize().align("center");
+
+  if (logoCanvas) {
+    encoder.image(logoCanvas, 192, 120, "threshold").newline();
+  } else {
+    encoder.bold(true).size("double").line(storeName).size("normal").bold(false);
+  }
+
   encoder
-    .initialize()
-    .align("center")
-    .bold(true)
-    .size("double")
-    .line(storeName)
-    .size("normal")
-    .bold(false)
     .line(storeTagline)
     .line("--------------------------------")
     .align("left")
@@ -131,7 +161,7 @@ export const encodeBookingReceipt = (booking, settings = {}) => {
 
 export const printBookingThermalBluetooth = async (booking, settings = {}) => {
   const { characteristic } = await connectBluetoothPrinter();
-  const data = encodeBookingReceipt(booking, settings);
+  const data = await encodeBookingReceipt(booking, settings);
 
   // Send in 100-byte chunks to avoid BLE MTU overflow
   const chunkSize = 100;
