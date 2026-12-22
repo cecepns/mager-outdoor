@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Bluetooth, Printer, CheckCircle2 } from "lucide-react";
 import Modal from "@/components/common/Modal";
+import { request } from "@/utils/request";
+import { API_ENDPOINTS } from "@/utils/endpoints";
 import { formatDateID, formatRupiah } from "@/utils/formatters";
 import {
   getConnectedPrinterName,
@@ -9,9 +11,26 @@ import {
   printBookingThermalBluetooth,
 } from "@/utils/thermalPrinter";
 
+const DEFAULT_SETTINGS = {
+  store_name: "MAGER OUTDOOR",
+  store_tagline: "Rental Alat Camping & Outdoor",
+  receipt_footer_1: "Terima kasih telah menyewa di Mager Outdoor!",
+  receipt_footer_2: "Jaga alam, bawa pulang sampahmu.",
+};
+
 export default function ReceiptModal({ isOpen, onClose, booking, allowThermal = true }) {
   const [printing, setPrinting] = useState(false);
   const [printerName, setPrinterName] = useState(getConnectedPrinterName());
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    request({ url: API_ENDPOINTS.SETTINGS.GET })
+      .then((res) => {
+        if (res.data) setSettings({ ...DEFAULT_SETTINGS, ...res.data });
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   if (!booking) return null;
 
@@ -22,7 +41,7 @@ export default function ReceiptModal({ isOpen, onClose, booking, allowThermal = 
     }
     setPrinting(true);
     try {
-      await printBookingThermalBluetooth(booking);
+      await printBookingThermalBluetooth(booking, settings);
       setPrinterName(getConnectedPrinterName() || "Thermal Printer");
       toast.success("Struk berhasil dicetak ke printer thermal Bluetooth!");
     } catch (err) {
@@ -51,8 +70,10 @@ export default function ReceiptModal({ isOpen, onClose, booking, allowThermal = 
           className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-5 font-mono text-xs text-slate-800 space-y-3 max-w-sm mx-auto"
         >
           <div className="flex flex-col items-center text-center border-b border-dashed border-slate-300 pb-3">
-            <img src="/logo-black.png" alt="Mager Outdoor" className="h-10 object-contain mb-1.5" />
-            <p className="text-[11px] text-slate-500">Rental Alat Camping & Outdoor</p>
+            <img src="/logo-black.png" alt={settings.store_name} className="h-10 object-contain mb-1.5" />
+            {settings.store_tagline && (
+              <p className="text-[11px] text-slate-500">{settings.store_tagline}</p>
+            )}
           </div>
 
           <div className="space-y-1 border-b border-dashed border-slate-300 pb-3">
@@ -124,10 +145,12 @@ export default function ReceiptModal({ isOpen, onClose, booking, allowThermal = 
             </div>
           </div>
 
-          <div className="text-center text-[11px] text-slate-500 pt-2 border-t border-dashed border-slate-300">
-            <p>Terima kasih telah menyewa di Mager Outdoor!</p>
-            <p>Jaga alam, bawa pulang sampahmu.</p>
-          </div>
+          {(settings.receipt_footer_1 || settings.receipt_footer_2) && (
+            <div className="text-center text-[11px] text-slate-500 pt-2 border-t border-dashed border-slate-300 space-y-0.5">
+              {settings.receipt_footer_1 && <p>{settings.receipt_footer_1}</p>}
+              {settings.receipt_footer_2 && <p>{settings.receipt_footer_2}</p>}
+            </div>
+          )}
         </div>
 
         {printerName && (

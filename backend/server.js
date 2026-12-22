@@ -204,6 +204,21 @@ const ensureDefaultAdmin = async () => {
       );
     }
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS settings (
+        setting_key VARCHAR(80) PRIMARY KEY,
+        setting_value TEXT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`
+      INSERT IGNORE INTO settings (setting_key, setting_value) VALUES
+      ('store_name', 'MAGER OUTDOOR'),
+      ('store_tagline', 'Rental Alat Camping & Outdoor'),
+      ('receipt_footer_1', 'Terima kasih telah menyewa di Mager Outdoor!'),
+      ('receipt_footer_2', 'Jaga alam, bawa pulang sampahmu.')
+    `);
+
     const [rows] = await pool.query("SELECT id FROM users LIMIT 1");
     if (rows.length === 0) {
       const hashed = await bcrypt.hash("admin123", 10);
@@ -1173,6 +1188,49 @@ app.delete("/api/bookings/:id", authenticate, async (req, res) => {
   try {
     await pool.query("DELETE FROM bookings WHERE id = ?", [req.params.id]);
     res.json({ success: true, message: "Booking berhasil dihapus" });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ==================== SETTINGS ====================
+const DEFAULT_SETTINGS = {
+  store_name: "MAGER OUTDOOR",
+  store_tagline: "Rental Alat Camping & Outdoor",
+  receipt_footer_1: "Terima kasih telah menyewa di Mager Outdoor!",
+  receipt_footer_2: "Jaga alam, bawa pulang sampahmu.",
+};
+
+app.get("/api/settings", async (_req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT setting_key, setting_value FROM settings");
+    const data = { ...DEFAULT_SETTINGS };
+    for (const row of rows) {
+      data[row.setting_key] = row.setting_value ?? "";
+    }
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put("/api/settings", authenticate, async (req, res) => {
+  try {
+    const allowedKeys = Object.keys(DEFAULT_SETTINGS);
+    for (const key of allowedKeys) {
+      if (req.body[key] !== undefined) {
+        await pool.query(
+          "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+          [key, String(req.body[key])]
+        );
+      }
+    }
+    const [rows] = await pool.query("SELECT setting_key, setting_value FROM settings");
+    const data = { ...DEFAULT_SETTINGS };
+    for (const row of rows) {
+      data[row.setting_key] = row.setting_value ?? "";
+    }
+    res.json({ success: true, message: "Pengaturan berhasil disimpan", data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

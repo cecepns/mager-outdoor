@@ -11,6 +11,7 @@ import GearGroupsPage from "@/pages/admin/GearGroupsPage";
 import BookingsPage from "@/pages/admin/BookingsPage";
 import BookingCalendarPage from "@/pages/admin/BookingCalendarPage";
 import ReportsPage from "@/pages/admin/ReportsPage";
+import SettingsPage from "@/pages/admin/SettingsPage";
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
             <Route path="bookings" element={<BookingsPage />} />
             <Route path="calendar" element={<BookingCalendarPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

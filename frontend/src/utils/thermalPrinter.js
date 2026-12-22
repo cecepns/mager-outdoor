@@ -64,7 +64,12 @@ export const connectBluetoothPrinter = async () => {
   return { device, characteristic: writableChar };
 };
 
-export const encodeBookingReceipt = (booking) => {
+export const encodeBookingReceipt = (booking, settings = {}) => {
+  const storeName = settings.store_name || "MAGER OUTDOOR";
+  const storeTagline = settings.store_tagline || "Rental Alat Camping & Outdoor";
+  const footer1 = settings.receipt_footer_1 ?? "Terima kasih telah menyewa di Mager Outdoor!";
+  const footer2 = settings.receipt_footer_2 ?? "Jaga alam, bawa pulang sampahmu.";
+
   const encoder = new ReceiptPrinterEncoder({
     language: "esc-pos",
     columns: 32,
@@ -75,10 +80,10 @@ export const encodeBookingReceipt = (booking) => {
     .align("center")
     .bold(true)
     .size("double")
-    .line("MAGER OUTDOOR")
+    .line(storeName)
     .size("normal")
     .bold(false)
-    .line("Rental Alat Camping & Outdoor")
+    .line(storeTagline)
     .line("--------------------------------")
     .align("left")
     .line(`Kode   : ${booking.booking_code}`)
@@ -114,20 +119,19 @@ export const encodeBookingReceipt = (booking) => {
     .line(`Bayar  : ${String(booking.payment_status || "unpaid").toUpperCase()}`)
     .line(`Status : ${String(booking.status || "pending").toUpperCase()}`)
     .line("--------------------------------")
-    .align("center")
-    .line("Terima kasih telah menyewa!")
-    .line("Jaga alam, bawa pulang sampahmu.")
-    .newline()
-    .newline()
-    .newline()
-    .cut();
+    .align("center");
+
+  if (footer1) encoder.line(footer1);
+  if (footer2) encoder.line(footer2);
+
+  encoder.newline().newline().newline().cut();
 
   return encoder.encode();
 };
 
-export const printBookingThermalBluetooth = async (booking) => {
+export const printBookingThermalBluetooth = async (booking, settings = {}) => {
   const { characteristic } = await connectBluetoothPrinter();
-  const data = encodeBookingReceipt(booking);
+  const data = encodeBookingReceipt(booking, settings);
 
   // Send in 100-byte chunks to avoid BLE MTU overflow
   const chunkSize = 100;

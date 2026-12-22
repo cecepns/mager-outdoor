@@ -28,4 +28,8 @@ export const API_ENDPOINTS = {
     DETAIL: (id) => `/bookings/${id}`,
     TRACK: (code) => `/bookings/track/${code}`,
   },
+  SETTINGS: {
+    GET: "/settings",
+    UPDATE: "/settings",
+  },
 };

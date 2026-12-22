@@ -8,6 +8,7 @@ import {
   CalendarCheck2,
   CalendarDays,
   FileSpreadsheet,
+  Settings,
   LogOut,
   Menu,
   X,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { to: "/admin/groups", label: "Group Produk", icon: Layers },
   { to: "/admin/categories", label: "Kategori Alat", icon: Tags },
   { to: "/admin/reports", label: "Laporan & Excel", icon: FileSpreadsheet },
+  { to: "/admin/settings", label: "Pengaturan Struk", icon: Settings },
 ];
 
 export default function AdminLayout() {

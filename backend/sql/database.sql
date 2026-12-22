@@ -93,6 +93,19 @@ CREATE TABLE IF NOT EXISTS booking_items (
   CONSTRAINT fk_items_gear FOREIGN KEY (gear_id) REFERENCES gears(id) ON DELETE RESTRICT
 );
 
+-- Store & Receipt Settings
+CREATE TABLE IF NOT EXISTS settings (
+  setting_key VARCHAR(80) PRIMARY KEY,
+  setting_value TEXT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO settings (setting_key, setting_value) VALUES
+('store_name', 'MAGER OUTDOOR'),
+('store_tagline', 'Rental Alat Camping & Outdoor'),
+('receipt_footer_1', 'Terima kasih telah menyewa di Mager Outdoor!'),
+('receipt_footer_2', 'Jaga alam, bawa pulang sampahmu.');
+
 -- Sample Categories
 INSERT INTO categories (id, name, slug, description) VALUES
 (1, 'Tenda & Shelter', 'tenda-shelter', 'Tenda dome, tenda ultralight, flysheet, dan matras camping'),
